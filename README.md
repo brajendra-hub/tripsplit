@@ -9,61 +9,114 @@
   <p>
     <img src="https://img.shields.io/badge/Next.js-16-1A0F6B?style=for-the-badge&logo=nextdotjs" alt="Next.js" />
     <img src="https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
-    <img src="https://img.shields.io/badge/SQLite%20%2F%20Turso-libSQL-FF8A2A?style=for-the-badge&logo=sqlite&logoColor=white" alt="libSQL" />
+    <img src="https://img.shields.io/badge/Turso%20%2F%20libSQL-SQLite-FF8A2A?style=for-the-badge&logo=sqlite&logoColor=white" alt="libSQL" />
     <img src="https://img.shields.io/badge/Tailwind%20CSS-4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Tailwind CSS" />
   </p>
 </div>
 
 ---
 
-## Overview
+## 1. Chosen Vertical
 
-**TripSplit** solves the twin friction points of group travel: **collaborative multi-stop route planning** and **fair, exact expense splitting**. Groups create a shared trip in seconds—no password signup required—invite friends via a 6-character join code, plan intermediate stops with custom travel modes and budget/time allocations, log shared expenses in real time, and settle up with the minimum number of transfers.
+**Travel & Collaborative Group FinTech (Consumer Productivity)**
+
+Group trips routinely break down across two disconnected tools: itinerary planning scattered across chat threads and shared expense tracking maintained manually in notes or spreadsheets. Real-world group trips are rarely simple point-to-point journeys—they involve intermediate stops, mixed modes of transport, budgeted multi-day pacing, and members who join late, leave early, or opt out of specific activities. **TripSplit** unifies collaborative multi-stop route planning and deterministic expense settlement into a single mobile-first web workspace.
 
 <p align="center">
-  <img src="public/docs/dashboard.png" alt="TripSplit Route & Expense Workspace" width="100%" />
+  <img src="public/docs/dashboard.png" alt="TripSplit Desktop Route & Settlement Overview" width="100%" />
 </p>
 
 ---
 
-## Key Features
+## 2. Approach and Logic
 
-### 1. Collaborative Multi-Stop Route & Time/Budget Planner
-* **Smart Route Generation:** Automatically plans logical geographic intermediate hubs between origin and destination (e.g., *Jammu → Amritsar → Delhi → Agra → Bhopal → Nagpur → Hyderabad*) and distributes days, arrival/departure windows, and per-stop budget estimates across the itinerary.
-* **Live Route Editing:** Add, insert between stops, reorder, edit stay durations/notes, or remove stops using fractional indexing (`fractional-indexing`) with instant synchronization across all connected group members via Server-Sent Events (SSE).
-* **Custom Travel Modes:** Assign `Car`, `Bus`, `Train`, `Flight`, `Bike`, or `Walk` per leg of the journey.
-* **Interactive Map & Stop Guides:** OpenStreetMap / Leaflet route visualization paired with curated and Gemini-assisted local highlights, food recommendations, and travel tips.
+TripSplit is built around four core engineering principles so that route state, money math, and multi-user edits remain predictable and verifiable:
 
-### 2. Deterministic Integer-Paise Expense Engine
-* **Zero Floating-Point Drift:** All monetary calculations run in integer minor units (paise/cents) with deterministic largest-remainder cent distribution so every split sums strictly to the exact expense total.
-* **Flexible Split Modes:** Supports **Equal**, **Custom Exact Amounts**, **Percentages**, and **Shares/Weights**, plus **Fixed vs. Dynamic** expense tagging and multi-currency conversion (`INR`, `USD`, `EUR`, `GBP`, `AED`, `SGD`, `THB`, `JPY`).
-* **Late-Joiner & Early-Leaver Fairness:** Automatically evaluates member active dates (`joinedOn` – `leftOn`) against each expense's `spentOn` date while allowing explicit overrides when needed.
+### A. Deterministic Integer-Paise Expense Engine (Zero LLM Money Math)
+* **Minor-Unit Arithmetic:** All monetary amounts are converted to integer minor units (e.g., paise/cents) at ingestion (`toMinorUnits`), eliminating IEEE-754 floating-point rounding drift.
+* **Exact Remainder Distribution:** For equal, percentage, and weighted splits, base shares are computed via integer floor division and any remaining minor units are distributed deterministically one unit at a time so `sum(shares) === amountMinor` holds for every expense.
+* **Temporal Member Eligibility:** Each member carries an active window (`joinedOn` to `leftOn`). When an expense is logged on `spentOn`, only members active on that date are automatically included (`joinedOn <= spentOn <= leftOn`), protecting late joiners and early leavers from unincurred charges unless explicitly overridden by an admin.
 
-### 3. Minimum-Transfer Settlement & End-of-Trip PDF Report
-* **Bitmask DP Optimal Debt Simplification:** Reduces complex multi-person debt graphs into the mathematically minimum number of peer-to-peer transfers while preserving exact net balances.
-* **1-Tap UPI & WhatsApp Settlement:** Generates deep-linked `upi://pay` buttons, scannable UPI QR codes, payment status tracking (`Mark Paid` / `Settled`), and formatted WhatsApp summaries.
-* **Official Settled PDF Export:** Closing a trip locks expenses and unlocks a downloadable multi-section **Settled Trip PDF Report** containing KPIs, minimized transfers, member paid-vs-consumed breakdown, category/day-wise summaries, route schedule, and the full itemized expense ledger.
-* **Role-Based Admin Controls:** Trip Admins can close/reopen trips, manage member join/exit dates, or permanently delete a trip and all associated records.
+### B. Minimum-Transfer Debt Simplification (Bitmask Dynamic Programming)
+* **Net Balance Computation:** For every member $i$, net balance is computed deterministically as $\text{Net}_i = \text{Paid}_i - \text{Consumed}_i$, where $\sum \text{Net}_i = 0$.
+* **Optimal Cash-Flow Minimization:** Rather than settling pairwise debts (which leaves circular debts $A \rightarrow B \rightarrow C \rightarrow A$ intact), TripSplit partitions non-zero balances into minimal zero-sum subsets via bitmask dynamic programming (`settleBalances`), guaranteeing the mathematically minimum number of peer-to-peer transfers.
 
----
+### C. Geographic Corridor & Budget/Time Route Planner
+* **Automatic Multi-Stop Synthesis:** When a trip is created with an origin, destination, date range, and optional total budget, `planMultiStopRoute` scales target stops based on trip duration and Haversine distance. When `GEMINI_API_KEY` is configured, it generates a structured multi-stop itinerary; when offline or unconfigured, a deterministic Haversine corridor planner selects intermediate hubs within 180 km of the travel corridor, allocates days proportionally across stops, assigns leg-appropriate travel modes (`train`, `bus`, `car`, `flight`, `bike`, `walk`), and breaks down per-stop and daily budget guidance.
+* **Fractional Indexing for Concurrent Route Edits:** Stops are ordered using lexicographical fractional keys (`fractional-indexing`), allowing any member to insert a stop between two existing stops or drag-and-drop reorder without re-indexing the table.
 
-## Tech Stack
-
-| Layer | Technology |
-| :--- | :--- |
-| **Framework** | Next.js (App Router), React 19, TypeScript |
-| **Styling & UI** | Tailwind CSS, Lucide Icons, Recharts, QRCode.react |
-| **Maps & Routing** | Leaflet / OpenStreetMap, Haversine Corridor Planner, Gemini API (optional) |
-| **State & Realtime** | TanStack React Query, Server-Sent Events (SSE) |
-| **Database** | SQLite / Turso (`@libsql/client`) with automatic schema bootstrapping |
-| **Validation & Math** | Zod, Fractional Indexing, Bitmask DP Settlement Engine |
+### D. Real-Time Multi-User Collaboration & Optimistic Concurrency
+* **Session-Token Identity:** Users create or join trips via a 6-character code (`ABCDEFGHJKLMNPQRSTUVWXYZ23456789`) backed by an HTTP-only session cookie—removing signup friction on mobile devices during active travel.
+* **Live Sync & Conflict Protection:** Mutations broadcast Server-Sent Events (SSE) to connected clients while optimistic version checks (`409 CONFLICT`) prevent silent overwrites when two members edit simultaneously.
 
 ---
 
-## Local Setup & Running
+## 3. How the Solution Works
 
-### 1. Clone & Install
+1. **Create or Join a Trip:**
+   * The Trip Admin enters trip details (name, origin, destination, start/end dates, currency, optional planned budget, and optional UPI ID).
+   * TripSplit initializes the multi-stop route with time and budget allocations per stop and generates a unique 6-character invite code.
+   * Friends join on any device via the join code or direct link; their join date is recorded automatically.
+2. **Collaborate on the Multi-Stop Route (`Route` Tab):**
+   * Members view the interactive Leaflet/OpenStreetMap route, edit arrival/departure times, adjust stay durations, switch per-leg travel modes, insert intermediate stops, and inspect curated/AI local sightseeing & food guides.
+3. **Track Shared Expenses (`Expenses` Tab):**
+   * Any member can log fixed (pre-booked hotels/tickets) or dynamic (meals, cabs, activities) expenses in 3 taps using Equal, Exact, Percentage, or Share splits, including foreign-currency entries converted to the trip's base currency.
+4. **Monitor Live Running Balances (`Balances` Tab):**
+   * Displays real-time net balances (who is owed vs. who owes), raw pairwise debts vs. simplified transfers, and member activity logs.
+5. **Close Trip, Settle & Export PDF (`Summary` Tab):**
+   * The Trip Admin closes the trip to lock edits and finalize the settlement plan.
+   * Members settle via 1-tap `upi://pay` deep links, scannable UPI QR codes, or WhatsApp summaries, and mark transfers as **Settled**.
+   * Closing the trip unlocks **Download PDF Report**, generating a multi-section PDF containing KPIs, minimized transfers, paid-vs-consumed tables, category/day-wise breakdowns, route schedule, and the full itemized expense ledger.
+   * Trip Admins can also permanently delete a trip and all associated records at any time.
+
+---
+
+## 4. Mobile Experience
+
+Here are some screenshots of the web app when opened in mobile phone (Used: Samsung Galaxy M47 5G )
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center" width="25%">
+        <img src="public/docs/mobile-home.jpg" alt="Mobile Home & Trip Creation" width="100%" /><br />
+        <sub><strong>Trip Creation & Join</strong></sub>
+      </td>
+      <td align="center" width="25%">
+        <img src="public/docs/mobile-route.jpg" alt="Mobile Multi-Stop Route & Map" width="100%" /><br />
+        <sub><strong>Multi-Stop Route & Map</strong></sub>
+      </td>
+      <td align="center" width="25%">
+        <img src="public/docs/mobile-expenses.jpg" alt="Mobile Expense Splitting" width="100%" /><br />
+        <sub><strong>Smart Expense Splitting</strong></sub>
+      </td>
+      <td align="center" width="25%">
+        <img src="public/docs/mobile-settlement.jpg" alt="Mobile Settlement & PDF Export" width="100%" /><br />
+        <sub><strong>Settlement & PDF Export</strong></sub>
+      </td>
+    </tr>
+  </table>
+</div>
+
+---
+
+## 5. Assumptions Made
+
+* **Authentication & Identity:** To keep onboarding friction-free for group trips on mobile phones, member identity is bound to a cryptographically random HTTP-only browser cookie (`tripsplit_session`) paired with a per-trip display name, rather than requiring OAuth or email/password registration.
+* **Single Payer per Expense Entry:** Each expense record assumes one primary payer (`paidBy`) who fronted the bill, split across one or more eligible participants; split-payment bills (two people swiping cards at the same restaurant) are modeled as two separate expense entries.
+* **Date-Granularity Eligibility:** Late-joiner (`joinedOn`) and early-leaver (`leftOn`) rules operate at `YYYY-MM-DD` calendar-day granularity in the trip's local date timeline, with an explicit admin override toggle for shared pre-bookings (e.g., advance hotel deposits).
+* **Deterministic Settlement Scope:** Bitmask DP exact settlement is optimized for typical group trip sizes (up to ~16 active participants) and falls back cleanly to greedy two-pointer matching for larger groups, keeping settlement computation instantaneous on serverless runtimes.
+* **Budget & Time Allocations as Planning Guidance:** Per-stop day distributions and category budget splits generated during trip creation act as editable itinerary notes (`stops.notes` and `stayMinutes`) and never alter actual recorded expense balances.
+
+---
+
+## 6. Tech Stack & Local Setup
+
+* **Frontend:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, Recharts, Leaflet, QRCode.react
+* **Backend & Database:** Next.js Route Handlers, Server-Sent Events (SSE), Turso / libSQL (`@libsql/client`), Zod
+
 ```bash
-git clone [https://github.com/](https://github.com/)<YOUR_USERNAME>/<YOUR_REPO_NAME>.git
-cd <YOUR_REPO_NAME>
+git clone [https://github.com/brajendra-hub/tripsplit.git](https://github.com/brajendra-hub/tripsplit.git)
+cd tripsplit
 npm install --legacy-peer-deps
+npm run dev
