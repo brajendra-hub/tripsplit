@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Check, Lock, ShieldAlert, X } from "lucide-react";
 import {
@@ -32,7 +32,18 @@ interface ExpenseSheetProps {
   editingExpense: ExpenseView | null;
 }
 
-export function ExpenseSheet({
+export function ExpenseSheet(props: ExpenseSheetProps) {
+  if (!props.open) return null;
+
+  return (
+    <ExpenseSheetForm
+      key={props.editingExpense?.id ?? "new"}
+      {...props}
+    />
+  );
+}
+
+function ExpenseSheetForm({
   open,
   onClose,
   tripId,
@@ -51,89 +62,77 @@ export function ExpenseSheet({
     return today < tripStartDate ? tripStartDate : today;
   }, [tripStartDate]);
 
-  const [clientUuid, setClientUuid] = useState<string>(() => crypto.randomUUID());
-  const [title, setTitle] = useState("");
-  const [amountStr, setAmountStr] = useState("");
-  const [category, setCategory] = useState<ExpenseCategory>("food");
-  const [spentOn, setSpentOn] = useState(defaultDate);
-  const [paidBy, setPaidBy] = useState(currentMember?.id ?? members[0]?.id ?? "");
-  const [splitType, setSplitType] = useState<SplitType>("equal");
-  const [isFixed, setIsFixed] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [exactMajor, setExactMajor] = useState<Record<string, string>>({});
-  const [percents, setPercents] = useState<Record<string, string>>({});
-  const [weights, setWeights] = useState<Record<string, string>>({});
+  const [clientUuid] = useState<string>(
+    () => editingExpense?.id ?? crypto.randomUUID()
+  );
+  const [title, setTitle] = useState(() => editingExpense?.title ?? "");
+  const [amountStr, setAmountStr] = useState(() =>
+    editingExpense
+      ? String(fromMinorUnits(editingExpense.amountMinor, baseCurrency))
+      : ""
+  );
+  const [category, setCategory] = useState<ExpenseCategory>(
+    () => editingExpense?.category ?? "food"
+  );
+  const [spentOn, setSpentOn] = useState(
+    () => editingExpense?.spentOn ?? defaultDate
+  );
+  const [paidBy, setPaidBy] = useState(
+    () => editingExpense?.paidBy ?? currentMember?.id ?? members[0]?.id ?? ""
+  );
+  const [splitType, setSplitType] = useState<SplitType>(
+    () => editingExpense?.splitType ?? "equal"
+  );
+  const [isFixed, setIsFixed] = useState(
+    () => editingExpense?.isFixed ?? false
+  );
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => {
+    if (editingExpense) return Object.keys(editingExpense.shares);
+    const eligibleIds = members
+      .filter((m) => isEligible(m, defaultDate))
+      .map((m) => m.id);
+    return eligibleIds.length > 0 ? eligibleIds : members.map((m) => m.id);
+  });
+  const [exactMajor, setExactMajor] = useState<Record<string, string>>(() => {
+    if (!editingExpense) return {};
+    const exMap: Record<string, string> = {};
+    for (const [id, minor] of Object.entries(editingExpense.shares)) {
+      exMap[id] = String(fromMinorUnits(minor, baseCurrency));
+    }
+    return exMap;
+  });
+  const [percents, setPercents] = useState<Record<string, string>>(() => {
+    if (editingExpense?.splitType !== "percent" || !editingExpense.splitMeta) {
+      return {};
+    }
+    const pctMap: Record<string, string> = {};
+    for (const [id, v] of Object.entries(editingExpense.splitMeta)) {
+      pctMap[id] = String(v);
+    }
+    return pctMap;
+  });
+  const [weights, setWeights] = useState<Record<string, string>>(() => {
+    if (editingExpense?.splitType !== "shares" || !editingExpense.splitMeta) {
+      return {};
+    }
+    const wMap: Record<string, string> = {};
+    for (const [id, v] of Object.entries(editingExpense.splitMeta)) {
+      wMap[id] = String(v);
+    }
+    return wMap;
+  });
 
   // Multi-currency optional fields
-  const [useForeignCurrency, setUseForeignCurrency] = useState(false);
-  const [origCurrency, setOrigCurrency] = useState("USD");
-  const [fxRateStr, setFxRateStr] = useState("84.5");
+  const [useForeignCurrency, setUseForeignCurrency] = useState(() =>
+    Boolean(editingExpense?.origCurrency)
+  );
+  const [origCurrency, setOrigCurrency] = useState(
+    () => editingExpense?.origCurrency ?? "USD"
+  );
+  const [fxRateStr, setFxRateStr] = useState(() =>
+    editingExpense?.origCurrency ? String(editingExpense.fxRate) : "84.5"
+  );
 
-  // Initialize state when opened or switching between create/edit
-  useEffect(() => {
-    if (!open) return;
-
-    if (editingExpense) {
-      setClientUuid(editingExpense.id);
-      setTitle(editingExpense.title);
-      setAmountStr(
-        String(fromMinorUnits(editingExpense.amountMinor, baseCurrency))
-      );
-      setCategory(editingExpense.category);
-      setSpentOn(editingExpense.spentOn);
-      setPaidBy(editingExpense.paidBy);
-      setSplitType(editingExpense.splitType);
-      setIsFixed(editingExpense.isFixed);
-      const ids = Object.keys(editingExpense.shares);
-      setSelectedIds(ids);
-
-      const exMap: Record<string, string> = {};
-      for (const [id, minor] of Object.entries(editingExpense.shares)) {
-        exMap[id] = String(fromMinorUnits(minor, baseCurrency));
-      }
-      setExactMajor(exMap);
-
-      const pctMap: Record<string, string> = {};
-      const wMap: Record<string, string> = {};
-      if (editingExpense.splitType === "percent" && editingExpense.splitMeta) {
-        for (const [id, v] of Object.entries(editingExpense.splitMeta)) {
-          pctMap[id] = String(v);
-        }
-      }
-      if (editingExpense.splitType === "shares" && editingExpense.splitMeta) {
-        for (const [id, v] of Object.entries(editingExpense.splitMeta)) {
-          wMap[id] = String(v);
-        }
-      }
-      setPercents(pctMap);
-      setWeights(wMap);
-      setUseForeignCurrency(Boolean(editingExpense.origCurrency));
-      if (editingExpense.origCurrency) {
-        setOrigCurrency(editingExpense.origCurrency);
-        setFxRateStr(String(editingExpense.fxRate));
-      }
-    } else {
-      setClientUuid(crypto.randomUUID());
-      setTitle("");
-      setAmountStr("");
-      setCategory("food");
-      setSpentOn(defaultDate);
-      setPaidBy(currentMember?.id ?? members[0]?.id ?? "");
-      setSplitType("equal");
-      setIsFixed(false);
-      setUseForeignCurrency(false);
-
-      const eligibleIds = members
-        .filter((m) => isEligible(m, defaultDate))
-        .map((m) => m.id);
-      setSelectedIds(
-        eligibleIds.length > 0 ? eligibleIds : members.map((m) => m.id)
-      );
-      setExactMajor({});
-      setPercents({});
-      setWeights({});
-    }
-  }, [open, editingExpense, baseCurrency, currentMember?.id, defaultDate, members]);
 
   // Auto-update eligible participants when date changes in "Add" mode
   const handleDateChange = (nextDate: string) => {

@@ -163,7 +163,7 @@ function splitByWeights(
     allocated += item.floorVal;
   }
 
-  let leftover = totalMinor - allocated;
+  const leftover = totalMinor - allocated;
   items.sort((a, b) => {
     if (b.remNumerator !== a.remNumerator) return b.remNumerator - a.remNumerator;
     return a.tieOrder - b.tieOrder;

@@ -2,17 +2,18 @@ import { cookies } from "next/headers";
 import crypto from "node:crypto";
 
 export const SESSION_COOKIE_NAME = "tripsplit_session";
-export const DEMO_ACTOR_COOKIE_PREFIX = "tripsplit_demo_actor_";
 
 /**
- * Generates an unguessable session token for browser-level member identity.
+ * Generates a cryptographically random 48-character hex session token
+ * for browser-level trip member identity.
  */
 export function generateSessionToken(): string {
   return crypto.randomBytes(24).toString("hex");
 }
 
 /**
- * Reads the current browser session token if present, or generates a new one.
+ * Reads the current browser session token if present and valid,
+ * or generates a new token for first-time visitors.
  */
 export async function getOrCreateSessionToken(): Promise<{
   token: string;
@@ -26,20 +27,22 @@ export async function getOrCreateSessionToken(): Promise<{
   return { token: generateSessionToken(), isNew: true };
 }
 
+/**
+ * Returns the active session token from cookies, or null if unauthenticated.
+ */
 export async function getSessionToken(): Promise<string | null> {
   const store = await cookies();
   return store.get(SESSION_COOKIE_NAME)?.value ?? null;
 }
 
-export async function getDemoActorOverride(tripId: string): Promise<string | null> {
-  const store = await cookies();
-  return store.get(`${DEMO_ACTOR_COOKIE_PREFIX}${tripId}`)?.value ?? null;
-}
-
+/**
+ * Returns hardened HTTP-only cookie attributes for session persistence.
+ */
 export function sessionCookieOptions() {
   return {
     httpOnly: true,
     sameSite: "lax" as const,
+    secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: 60 * 60 * 24 * 60, // 60 days
   };

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
 
@@ -55,24 +55,37 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   );
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
-  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const theme = useSyncExternalStore<"light" | "dark">(
+    (onStoreChange) => {
+      const mq = window.matchMedia("(prefers-color-scheme: dark)");
+      const handler = () => onStoreChange();
+      window.addEventListener("storage", handler);
+      mq.addEventListener("change", handler);
+      return () => {
+        window.removeEventListener("storage", handler);
+        mq.removeEventListener("change", handler);
+      };
+    },
+    () => {
+      const saved = window.localStorage.getItem("tripsplit-theme");
+      if (saved === "dark" || saved === "light") return saved;
+      return window.matchMedia("(prefers-color-scheme: dark)").matches
+        ? "dark"
+        : "light";
+    },
+    () => "light"
+  );
 
   useEffect(() => {
-    const saved = window.localStorage.getItem("tripsplit-theme");
-    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const initial = saved === "dark" || (!saved && prefersDark) ? "dark" : "light";
-    setTheme(initial);
-    document.documentElement.classList.toggle("dark", initial === "dark");
-  }, []);
+    document.documentElement.classList.toggle("dark", theme === "dark");
+  }, [theme]);
 
   const toggleTheme = useCallback(() => {
-    setTheme((prev) => {
-      const next = prev === "light" ? "dark" : "light";
-      window.localStorage.setItem("tripsplit-theme", next);
-      document.documentElement.classList.toggle("dark", next === "dark");
-      return next;
-    });
-  }, []);
+    const next = theme === "light" ? "dark" : "light";
+    window.localStorage.setItem("tripsplit-theme", next);
+    document.documentElement.classList.toggle("dark", next === "dark");
+    window.dispatchEvent(new Event("storage"));
+  }, [theme]);
 
   const dismiss = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));

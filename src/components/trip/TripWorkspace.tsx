@@ -293,7 +293,7 @@ export function TripWorkspace({ tripId }: { tripId: string }) {
           >
             <div>
               <p className="text-sm font-bold text-slate-900 dark:text-white">
-                You're viewing this trip in read-only mode
+                You are viewing this trip in read-only mode
               </p>
               <p className="text-xs text-slate-600 dark:text-slate-300">
                 Enter your name to join as a collaborator and add stops or expenses.
