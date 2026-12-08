@@ -1,24 +1,25 @@
 import { NextResponse } from "next/server";
 import {
-  getDemoActorOverride,
   getOrCreateSessionToken,
   getSessionToken,
   SESSION_COOKIE_NAME,
   sessionCookieOptions,
-} from "@/lib/auth";
-import { resolveCurrentMember, type MemberView } from "@/lib/tripService";
+} from "./auth";
+import { resolveCurrentMember, type MemberView } from "./tripService";
 
-export function jsonOk<T>(data: T, status: number = 200): NextResponse {
+export { getOrCreateSessionToken };
+
+export function jsonOk<T>(data: T, status = 200) {
   return NextResponse.json(data, { status });
 }
 
 export function jsonError(
-  error: string,
+  code: string,
   message: string,
-  status: number = 400,
+  status = 400,
   extra?: Record<string, unknown>
-): NextResponse {
-  return NextResponse.json({ error, message, ...extra }, { status });
+) {
+  return NextResponse.json({ code, message, ...(extra ?? {}) }, { status });
 }
 
 export async function requireTripMember(tripId: string): Promise<
@@ -26,14 +27,13 @@ export async function requireTripMember(tripId: string): Promise<
   | { member?: never; sessionToken?: never; errorResponse: NextResponse }
 > {
   const sessionToken = await getSessionToken();
-  const demoActor = await getDemoActorOverride(tripId);
-  const member = await resolveCurrentMember(tripId, sessionToken, demoActor);
+  const member = await resolveCurrentMember(tripId, sessionToken);
   if (!member) {
     return {
       errorResponse: jsonError(
-        "UNAUTHORIZED",
-        "Join this trip first to make changes.",
-        401
+        "NOT_MEMBER",
+        "You must join this trip first to perform this action.",
+        403
       ),
     };
   }
@@ -50,5 +50,3 @@ export function attachSessionCookie(
   }
   return res;
 }
-
-export { getOrCreateSessionToken };
